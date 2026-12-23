@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Priority Task Manager</title>
+  <style>
+    :root {
+      --bg: #f5f7fb; --surface: #fff; --text: #202938; --muted: #718096;
+      --line: #e7ebf2; --primary: #3659d9; --high: #d83b45;
+      --medium: #c58a16; --low: #16865c; --shadow: 0 8px 28px rgba(30,45,80,.07);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: var(--bg); color: var(--text); }
+    .container { width: min(1080px, 92%); margin: 36px auto; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:28px; }
+    h1 { margin:0; font-size: clamp(25px,4vw,32px); }
+    .subtitle { color:var(--muted); margin:7px 0 0; font-size:14px; }
+    button, input, textarea, select { font: inherit; }
+    button { cursor:pointer; border:0; border-radius:9px; padding:11px 15px; font-weight:600; }
+    .primary { background:var(--primary); color:#fff; }
+    .secondary { background:#eef1f8; color:#354052; }
+    .danger-btn { background:#fff0f0; color:#bd303a; }
+    .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:22px; }
+    .stat, .panel { background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); }
+    .stat { padding:18px; }
+    .stat span { display:block; color:var(--muted); font-size:13px; }
+    .stat strong { display:block; font-size:27px; margin-top:8px; }
+    .high-text { color:var(--high); } .medium-text { color:var(--medium); } .low-text { color:var(--low); }
+    .panel { padding:22px; }
+    .toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; }
+    h2 { margin:0; font-size:19px; }
+    .filters { display:flex; gap:8px; flex-wrap:wrap; }
+    .filter { background:#f0f2f7; color:#596579; padding:8px 11px; font-size:13px; }
+    .filter.active { background:#e7ecff; color:var(--primary); }
+    .task-list { display:grid; gap:12px; }
+    .task { border:1px solid var(--line); border-radius:12px; padding:16px; display:flex; justify-content:space-between; gap:14px; align-items:flex-start; }
+    .task-main { min-width:0; flex:1; }
+    .task-title-row { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+    .task h3 { margin:0; font-size:16px; overflow-wrap:anywhere; }
+    .task p { margin:8px 0 0; color:var(--muted); font-size:14px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .priority { font-size:10px; letter-spacing:.5px; font-weight:700; padding:5px 8px; border-radius:20px; }
+    .priority.high { background:#fff0f0; color:var(--high); }
+    .priority.medium { background:#fff7e6; color:var(--medium); }
+    .priority.low { background:#eaf8f1; color:var(--low); }
+    .status { margin-top:12px; display:inline-block; font-size:12px; padding:6px 9px; border-radius:7px; }
+    .status.done { color:var(--low); background:#eaf8f1; }
+    .status.pending { color:#b33a43; background:#fff0f0; }
+    .task-actions { display:flex; gap:7px; flex-wrap:wrap; justify-content:flex-end; }
+    .task-actions button { padding:8px 10px; font-size:12px; }
+    .empty { text-align:center; color:var(--muted); padding:42px 12px; }
+    .empty strong { display:block; color:var(--text); margin-bottom:7px; }
+    .modal-backdrop { position:fixed; inset:0; background:rgba(18,28,48,.48); display:none; align-items:center; justify-content:center; padding:16px; z-index:5; }
+    .modal-backdrop.open { display:flex; }
+    .modal { width:min(480px,100%); background:#fff; border-radius:16px; padding:23px; box-shadow:0 20px 70px rgba(0,0,0,.2); }
+    .modal h2 { margin-bottom:18px; }
+    label { display:block; font-size:13px; font-weight:600; margin:13px 0 7px; }
+    input, textarea, select { width:100%; border:1px solid #dce2ec; border-radius:9px; padding:11px 12px; outline:none; background:#fff; color:var(--text); }
+    input:focus, textarea:focus, select:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(54,89,217,.1); }
+    textarea { min-height:90px; resize:vertical; }
+    .modal-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:20px; }
+    .notification-note { color:var(--muted); font-size:12px; margin-top:13px; line-height:1.5; }
+    .completed h3 { text-decoration:line-through; color:#8993a3; }
+    @media (max-width:700px) {
+      .container { margin:22px auto; }
+      header { align-items:flex-start; flex-direction:column; }
+      .stats { grid-template-columns:repeat(2,1fr); gap:10px; }
+      .stat { padding:14px; }
+      .toolbar { align-items:flex-start; flex-direction:column; }
+      .task { flex-direction:column; }
+      .task-actions { justify-content:flex-start; }
+      .panel { padding:15px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div>
+        <h1>Priority Task Manager</h1>
+        <p class="subtitle">Organise your work. Focus on what matters.</p>
+      </div>
+      <button class="primary" id="addTaskBtn">＋ Add new task</button>
+    </header>
+
+    <section class="stats" aria-label="Task summary">
+      <div class="stat"><span>Total tasks</span><strong id="totalCount">0</strong></div>
+      <div class="stat"><span>High priority</span><strong class="high-text" id="highCount">0</strong></div>
+      <div class="stat"><span>Medium priority</span><strong class="medium-text" id="mediumCount">0</strong></div>
+      <div class="stat"><span>Completed</span><strong class="low-text" id="doneCount">0</strong></div>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <h2>My tasks</h2>
+        <div class="filters" id="filters">
+          <button class="filter active" data-filter="all">All</button>
+          <button class="filter" data-filter="pending">Pending</button>
+          <button class="filter" data-filter="done">Completed</button>
+          <button class="filter" data-filter="high">High priority</button>
+        </div>
+      </div>
+      <div class="task-list" id="taskList"></div>
+      <p class="notification-note">Notifications: allow permission when prompted. High-priority tasks trigger a browser notification when added or changed to High. Notifications require this page to be open and a secure context (HTTPS or localhost).</p>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <form class="modal" id="taskForm">
+      <h2 id="modalTitle">Add a task</h2>
+      <input type="hidden" id="taskId">
+      <label for="taskName">Task title *</label>
+      <input id="taskName" maxlength="100" placeholder="e.g. Complete SAP monitoring" required>
+      <label for="taskDescription">Description</label>
+      <textarea id="taskDescription" maxlength="500" placeholder="Add some details (optional)"></textarea>
+      <label for="taskPriority">Priority</label>
+      <select id="taskPriority">
+        <option value="high">High</option>
+        <option value="medium" selected>Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <div class="modal-actions">
+        <button type="button" class="secondary" id="cancelBtn">Cancel</button>
+        <button type="submit" class="primary">Save task</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "priorityTaskManager.tasks.v1";
+    let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    let currentFilter = "all";
+
+    const taskList = document.getElementById("taskList");
+    const modalBackdrop = document.getElementById("modalBackdrop");
+    const taskForm = document.getElementById("taskForm");
+
+    function saveTasks() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    }
+
+    function notifyHighPriority(task) {
+      if (task.priority !== "high") return;
+      if (!("Notification" in window)) {
+        alert("High-priority task saved. Browser notifications are not supported in this browser.");
+        return;
+      }
+      if (Notification.permission === "granted") {
+        new Notification("High-priority task", {
+          body: task.title,
+          tag: "task-" + task.id
+        });
+      } else if (Notification.permission === "default") {
+        Notification.requestPermission().then(permission => {
+          if (permission === "granted") {
+            new Notification("High-priority task", {
+              body: task.title,
+              tag: "task-" + task.id
+            });
+          }
+        });
+      } else {
+        alert("High-priority task saved: " + task.title + ". Enable notifications in your browser settings to receive alerts.");
+      }
+    }
+
+    function openModal(task = null) {
+      taskForm.reset();
+      document.getElementById("taskId").value = task ? task.id : "";
+      document.getElementById("taskName").value = task ? task.title : "";
+      document.getElementById("taskDescription").value = task ? task.description : "";
+      document.getElementById("taskPriority").value = task ? task.priority : "medium";
+      document.getElementById("modalTitle").textContent = task ? "Edit task" : "Add a task";
+      modalBackdrop.classList.add("open");
+      document.getElementById("taskName").focus();
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.remove("open");
+    }
+
+    function escapeHTML(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+      })[char]);
+    }
+
+    function renderTasks() {
+      const filtered = tasks.filter(task => {
+        if (currentFilter === "pending") return !task.done;
+        if (currentFilter === "done") return task.done;
+        if (currentFilter === "high") return task.priority === "high";
+        return true;
+      });
+
+      document.getElementById("totalCount").textContent = tasks.length;
+      document.getElementById("highCount").textContent = tasks.filter(t => t.priority === "high" && !t.done).length;
+      document.getElementById("mediumCount").textContent = tasks.filter(t => t.priority === "medium" && !t.done).length;
+      document.getElementById("doneCount").textContent = tasks.filter(t => t.done).length;
+
+      if (!filtered.length) {
+        taskList.innerHTML = '<div class="empty"><strong>No tasks found</strong>Add a task to get started, or change your filter.</div>';
+        return;
+      }
+
+      taskList.innerHTML = filtered.map(task => `
+        <article class="task ${task.done ? "completed" : ""}">
+          <div class="task-main">
+            <div class="task-title-row">
+              <h3>${escapeHTML(task.title)}</h3>
+              <span class="priority ${task.priority}">${task.priority.toUpperCase()}</span>
+            </div>
+            ${task.description ? `<p>${escapeHTML(task.description)}</p>` : ""}
+            <span class="status ${task.done ? "done" : "pending"}">${task.done ? "✓ Done" : "✕ Not done"}</span>
+          </div>
+          <div class="task-actions">
+            <button class="secondary" data-action="toggle" data-id="${task.id}">${task.done ? "↶ Undo" : "✓ Complete"}</button>
+            <button class="secondary" data-action="edit" data-id="${task.id}">Edit</button>
+            <button class="danger-btn" data-action="delete" data-id="${task.id}">Delete</button>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    document.getElementById("addTaskBtn").addEventListener("click", () => openModal());
+    document.getElementById("cancelBtn").addEventListener("click", closeModal);
+    modalBackdrop.addEventListener("click", event => {
+      if (event.target === modalBackdrop) closeModal();
+    });
+
+    taskForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const id = document.getElementById("taskId").value;
+      const title = document.getElementById("taskName").value.trim();
+      const description = document.getElementById("taskDescription").value.trim();
+      const priority = document.getElementById("taskPriority").value;
+      if (!title) return;
+
+      if (id) {
+        const task = tasks.find(item => item.id === id);
+        if (!task) return;
+        const priorityChangedToHigh = task.priority !== "high" && priority === "high";
+        task.title = title;
+        task.description = description;
+        task.priority = priority;
+        if (priorityChangedToHigh) notifyHighPriority(task);
+      } else {
+        const task = {
+          id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+          title, description, priority, done: false
+        };
+        tasks.unshift(task);
+        notifyHighPriority(task);
+      }
+
+      saveTasks();
+      renderTasks();
+      closeModal();
+    });
+
+    taskList.addEventListener("click", event => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const task = tasks.find(item => item.id === button.dataset.id);
+      if (!task) return;
+
+      if (button.dataset.action === "toggle") {
+        task.done = !task.done;
+      } else if (button.dataset.action === "edit") {
+        openModal(task);
+        return;
+      } else if (button.dataset.action === "delete") {
+        if (!confirm(`Delete "${task.title}"?`)) return;
+        tasks = tasks.filter(item => item.id !== task.id);
+      }
+      saveTasks();
+      renderTasks();
+    });
+
+    document.getElementById("filters").addEventListener("click", event => {
+      const button = event.target.closest("button[data-filter]");
+      if (!button) return;
+      currentFilter = button.dataset.filter;
+      document.querySelectorAll(".filter").forEach(item => item.classList.toggle("active", item === button));
+      renderTasks();
+    });
+
+    renderTasks();
+  </script>
+</body>
+</html>
